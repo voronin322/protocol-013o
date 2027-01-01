@@ -61,11 +61,20 @@ def _validate_https_url(url: str) -> str:
     return url.strip()
 
 
-def _http_get_bytes(url: str, timeout: int = 12) -> bytes:
+def _http_get_bytes(url: str, timeout: int = 12, bust_cache: bool = False) -> bytes:
     safe_url = _validate_https_url(url)
+    if bust_cache:
+        import time
+
+        sep = "&" if "?" in safe_url else "?"
+        safe_url = f"{safe_url}{sep}t={int(time.time())}"
     req = urllib.request.Request(
         safe_url,
-        headers={"User-Agent": "Protocol013-Updater/2.0"},
+        headers={
+            "User-Agent": "Protocol013-Updater/2.5",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+        },
         method="GET",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -183,7 +192,7 @@ def update_templates_from_manifest(
     errors: list[str] = []
 
     try:
-        data = _http_get_bytes(manifest_url, timeout=timeout)
+        data = _http_get_bytes(manifest_url, timeout=timeout, bust_cache=True)
         raw = json.loads(data.decode("utf-8"))
         entries, snippet_packs = _parse_manifest(manifest_url, raw)
     except urllib.error.URLError as exc:
@@ -214,7 +223,7 @@ def update_templates_from_manifest(
                 ok = False
                 break
             try:
-                content = _http_get_bytes(fmeta["url"], timeout=timeout)
+                content = _http_get_bytes(fmeta["url"], timeout=timeout, bust_cache=True)
             except Exception as exc:
                 errors.append(f"{entry.name} ({fname}): помилка завантаження ({exc}).")
                 ok = False
@@ -251,7 +260,7 @@ def update_templates_from_manifest(
             errors.append(f"Заготовки {pack.filename}: відсутня сума SHA-256.")
             continue
         try:
-            content = _http_get_bytes(pack.url, timeout=timeout)
+            content = _http_get_bytes(pack.url, timeout=timeout, bust_cache=True)
         except Exception as exc:
             errors.append(f"Заготовки {pack.filename}: помилка завантаження ({exc}).")
             continue
