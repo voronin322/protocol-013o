@@ -46,9 +46,9 @@ from ..updater import (
 )
 from ..validators import calculate_bed_days, validate_protocol
 from .about_dialog import AboutDialog
-from .add_template_dialog import AddTemplateDialog
 from .epicrisis_tab import ALL_SYNCED_TAGS, EpicrisisHistoryTab, estimate_one_page_chars, EPICRISIS_ONE_PAGE_SOFT_LIMIT
 from .institution_tab import InstitutionTab
+from .instruction_dialog import InstructionDialog
 from .themes import apply_theme
 from .update_dialog import UpdateDialog
 from .warnings_dialog import WarningsDialog
@@ -204,9 +204,9 @@ class MainWindow(QMainWindow):
 
         toolbar.addSeparator()
 
-        self.btn_add_tpl = QPushButton("Додати шаблон")
-        self.btn_add_tpl.clicked.connect(self._on_add_template)
-        toolbar.addWidget(self.btn_add_tpl)
+        self.btn_instruction = QPushButton("Інструкція 013/о")
+        self.btn_instruction.clicked.connect(self._on_instruction)
+        toolbar.addWidget(self.btn_instruction)
 
         self.btn_update_tpl = QPushButton("Оновити")
         self.btn_update_tpl.clicked.connect(self._on_update_templates)
@@ -227,12 +227,14 @@ class MainWindow(QMainWindow):
         main_layout = QVBoxLayout(central)
         main_layout.setContentsMargins(10, 8, 10, 8)
 
-        tpl_row = QHBoxLayout()
+        self.tpl_bar = QWidget()
+        tpl_row = QHBoxLayout(self.tpl_bar)
+        tpl_row.setContentsMargins(0, 0, 0, 0)
         tpl_row.addWidget(QLabel("Шаблон:"))
         self.combo_templates = NoWheelComboBox()
         self.combo_templates.currentIndexChanged.connect(self._on_template_changed)
         tpl_row.addWidget(self.combo_templates, 1)
-        main_layout.addLayout(tpl_row)
+        main_layout.addWidget(self.tpl_bar)
 
         self.tabs = QTabWidget()
         self.tabs.currentChanged.connect(self._on_tab_changed)
@@ -371,6 +373,8 @@ class MainWindow(QMainWindow):
             if select_id and tpl.template_id == select_id:
                 selected_idx = idx
         self.combo_templates.blockSignals(False)
+        # Ховаємо рядок вибору шаблону, якщо шаблон лише один (чистіший інтерфейс)
+        self.tpl_bar.setVisible(len(self.templates) > 1)
 
         if self.templates:
             self.combo_templates.setCurrentIndex(selected_idx)
@@ -843,10 +847,8 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Помилка відкриття", f"Не вдалося відкрити файл:\n{exc}")
 
-    def _on_add_template(self) -> None:
-        dlg = AddTemplateDialog(parent=self)
-        if dlg.exec() == AddTemplateDialog.Accepted and dlg.created_template:
-            self._reload_templates(select_id=dlg.created_template.template_id)
+    def _on_instruction(self) -> None:
+        InstructionDialog(parent=self).exec()
 
     def _on_update_templates(self) -> None:
         dlg = UpdateDialog(self.settings, parent=self)

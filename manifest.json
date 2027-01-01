@@ -3,7 +3,7 @@
     {
       "id": "form_013o",
       "name": "Форма № 013/о — Протокол патолого-анатомічного дослідження",
-      "version": "2.4.1",
+      "version": "2.5.0",
       "files": [
         {
           "path": "templates/form_013o/template.docx",
@@ -11,7 +11,7 @@
         },
         {
           "path": "templates/form_013o/fields.json",
-          "sha256": "6841a75af082d84a284a6a983e7f5cf9738a7dfa0b2f6780927f8a7f5aef5466"
+          "sha256": "336691356f895d8b5720f36efce11c9ad41d1c7a39f9a2066bac6b46957314d4"
         }
       ]
     }
