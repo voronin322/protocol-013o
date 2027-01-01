@@ -326,24 +326,23 @@ def patch_document(xml_bytes: bytes) -> bytes:
     set_paragraph_text(cell_ps(t1, 41, 3)[0], "{{ЗАВ_ВІДДІЛЕННЯ}}", sz="22")
 
     # --- Таблиця 2 (протокольна частина, п. 22–25) ---
-    # Замість <w:br w:type="page"/> у порожньому абзаці між таблицями (який дає порожню сторінку,
-    # коли Таблиця 1 закінчується внизу сторінки), ставимо pageBreakBefore на заголовок п. 22!
+    # Ставимо pageBreakBefore саме на мікро-абзац МІЖ Таблицею 1 і Таблицею 2 (а НЕ на саму Таблицю 2):
+    # - якщо Таблиця 1 закінчується посередині сторінки -> цей абзац переносить Таблицю 2 на наступну сторінку;
+    # - якщо Таблиця 1 закінчується впритул до самого низу сторінки -> цей абзац уже опиняється на початку
+    #   наступної сторінки, тому pageBreakBefore НЕ створює порожньої сторінки, і Таблиця 2 починається одразу там!
     for child in list(body):
         if child.tag == qn("w:p"):
             for br in list(child.findall(".//w:br", NS)):
                 if br.attrib.get(qn("w:type")) == "page":
-                    parent_r = None
                     for r in child.findall("w:r", NS):
                         if br in list(r):
-                            parent_r = r
-                            break
-                    if parent_r is not None:
-                        parent_r.remove(br)
-                    # Робимо розділовий абзац непомітним (1 pt), щоб не створював зайвого відступу
+                            r.remove(br)
                     pPr_sep = child.find("w:pPr", NS)
                     if pPr_sep is None:
                         pPr_sep = ET.Element(qn("w:pPr"))
                         child.insert(0, pPr_sep)
+                    if pPr_sep.find("w:pageBreakBefore", NS) is None:
+                        ET.SubElement(pPr_sep, qn("w:pageBreakBefore"))
                     sp = pPr_sep.find("w:spacing", NS)
                     if sp is None:
                         sp = ET.SubElement(pPr_sep, qn("w:spacing"))
@@ -359,9 +358,6 @@ def patch_document(xml_bytes: bytes) -> bytes:
     p22 = cell_ps(t2, 0)[0]
     set_paragraph_text(p22, "22. Результати патолого-анатомічного дослідження", sz="24")
     center_paragraph_clean(p22)
-    p22_pr = p22.find("w:pPr", NS)
-    if p22_pr is not None and p22_pr.find("w:pageBreakBefore", NS) is None:
-        ET.SubElement(p22_pr, qn("w:pageBreakBefore"))
 
     set_paragraph_text(cell_ps(t2, 2, 0)[0], "{{ЗРІСТ}}", sz="22")
     set_paragraph_text(cell_ps(t2, 2, 1)[0], "{{ВАГА_ТІЛА}}", sz="22")
@@ -416,7 +412,7 @@ def patch_document(xml_bytes: bytes) -> bytes:
 
 FIELDS_SPEC = {
     "name": "Форма № 013/о — Протокол патолого-анатомічного дослідження",
-    "version": "2.5.4",
+    "version": "2.5.5",
     "description": "Офіційна форма первинної облікової документації № 013/о (Наказ МОЗ України № 110 від 14.02.2012)",
     "tabs": [
         "Загальне",
