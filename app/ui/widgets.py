@@ -1,10 +1,16 @@
-"""Спеціалізовані віджети: очищення лапок Google Таблиць при вставці та панель заготовок."""
+"""Спеціалізовані віджети:
+- NoWheelComboBox (не перехоплює прокрутку сторінки колесом миші);
+- SmartPlainTextEdit / SmartLineEdit (очищення лапок Google Таблиць при вставці);
+- ChecklistWidget (галочки для підкреслення причин розбіжності у блоці 18);
+- SnippetFieldWidget (панель спільних та особистих заготовок біля великих полів).
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QMimeData
+from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFormLayout,
@@ -26,6 +32,17 @@ from ..snippets import (
     update_personal_snippet,
 )
 from ..text_utils import clean_spreadsheet_paste
+
+
+class NoWheelComboBox(QComboBox):
+    """QComboBox, який ігнорує колесо миші, щоб не заважати прокручуванню сторінки."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event) -> None:
+        event.ignore()
 
 
 class SmartPlainTextEdit(QPlainTextEdit):
@@ -51,6 +68,42 @@ class SmartLineEdit(QLineEdit):
                 self.insert(cleaned)
                 return
         super().paste()
+
+
+class ChecklistWidget(QWidget):
+    """Список чекбоксів (наприклад, для підкреслення причин розбіжності 1–6 у блоці 18)."""
+
+    changed = Signal()
+
+    def __init__(self, options: list[str], parent=None) -> None:
+        super().__init__(parent)
+        self._boxes: list[tuple[str, QCheckBox]] = []
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setSpacing(4)
+
+        for idx, opt in enumerate(options, start=1):
+            if ":" in opt:
+                code, text = opt.split(":", 1)
+                code = code.strip()
+                text = text.strip()
+            else:
+                code = str(idx)
+                text = opt.strip()
+            cb = QCheckBox(text)
+            cb.stateChanged.connect(lambda _s: self.changed.emit())
+            layout.addWidget(cb)
+            self._boxes.append((code, cb))
+
+    def value(self) -> str:
+        return ",".join(code for code, cb in self._boxes if cb.isChecked())
+
+    def set_value(self, raw: str) -> None:
+        selected = {x.strip() for x in (raw or "").split(",") if x.strip()}
+        for code, cb in self._boxes:
+            cb.blockSignals(True)
+            cb.setChecked(code in selected)
+            cb.blockSignals(False)
 
 
 class SnippetEditorDialog(QDialog):
@@ -107,9 +160,7 @@ class SnippetEditorDialog(QDialog):
 
 
 class SnippetFieldWidget(QWidget):
-    """Композитний віджет: панель заготовок (пошук, список, вставка/збереження/редагування/видалення)
-    + багаторядкове поле введення SmartPlainTextEdit.
-    """
+    """Панель заготовок + багаторядкове поле введення SmartPlainTextEdit."""
 
     def __init__(self, field_tag: str, min_height: int = 100, placeholder: str = "", parent=None) -> None:
         super().__init__(parent)
@@ -120,7 +171,6 @@ class SnippetFieldWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # Компактна панель заготовок
         bar = QHBoxLayout()
         bar.setSpacing(4)
 
@@ -130,7 +180,7 @@ class SnippetFieldWidget(QWidget):
         self.edit_search.textChanged.connect(self.refresh_snippets)
         bar.addWidget(self.edit_search)
 
-        self.combo_snippets = QComboBox()
+        self.combo_snippets = NoWheelComboBox()
         self.combo_snippets.setMinimumWidth(200)
         self.combo_snippets.activated.connect(self._on_combo_activated)
         bar.addWidget(self.combo_snippets, 1)

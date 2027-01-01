@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-echo === Building Protocol013 v2.0.0 (PyInstaller --onedir) ===
+echo === Building Protocol013 v2.1.0 (PyInstaller --onedir) ===
 
 set PYTHON=.venv\Scripts\python.exe
 if not exist "%PYTHON%" (
@@ -24,6 +24,8 @@ echo Running PyInstaller...
     --onedir ^
     --windowed ^
     --name Protocol013 ^
+    --icon app\assets\icon.ico ^
+    --add-data "app\assets;app\assets" ^
     --hidden-import win32com ^
     --hidden-import win32com.client ^
     --hidden-import pythoncom ^

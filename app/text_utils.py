@@ -4,29 +4,21 @@ from __future__ import annotations
 
 
 def clean_spreadsheet_paste(text: str) -> str:
-    """Прибирає зовнішні лапки, які додає Google Таблиці / Excel при копіюванні
-    багаторядкової комірки ("..."), і перетворює подвоєні "" на " лише в цьому випадку.
+    """Прибирає зовнішні лапки, які додають Google Таблиці / Excel при копіюванні
+    комірки ("..."), і перетворює подвоєні "" на " лише в цьому випадку.
 
     Лапки всередині звичайного тексту не чіпаються.
     """
     if not text:
         return text
 
-    # Google Таблиці можуть додавати один завершальний перенос рядка після закриваючої "
-    trailing_nl = ""
     core = text
-    if core.endswith("\r\n"):
-        core = core[:-2]
-        trailing_nl = "\r\n"
-    elif core.endswith("\n"):
-        core = core[:-1]
-        trailing_nl = "\n"
-
-    if len(core) >= 2 and core.startswith('"') and core.endswith('"'):
-        inner = core[1:-1]
-        # Перевіряємо, що всі внутрішні лапки парні (""), як у CSV/Google Sheets escaping.
-        # Якщо трапляється непарна одинарна лапка всередині — це не обгортка Google Таблиць
-        # (наприклад, звичайний текст `"слово1" і "слово2"`), тому нічого не змінюємо.
+    # Google Таблиці можуть додавати пробіли/переноси після закриваючої "
+    core_stripped = core.rstrip("\r\n")
+    if len(core_stripped) >= 2 and core_stripped.startswith('"') and core_stripped.endswith('"'):
+        inner = core_stripped[1:-1]
+        # Перевіряємо, чи це обгортка CSV/Google Таблиць:
+        # усі внутрішні лапки парні (""), АБО це багаторядковий текст, де зовнішні " огортають увесь блок
         i = 0
         valid_csv_quoted = True
         while i < len(inner):
@@ -39,5 +31,7 @@ def clean_spreadsheet_paste(text: str) -> str:
             i += 1
         if valid_csv_quoted:
             return inner.replace('""', '"')
+        if "\n" in inner and '"' not in inner:
+            return inner
 
     return text

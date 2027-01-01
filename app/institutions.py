@@ -1,4 +1,6 @@
-"""Управління закладами охорони здоров'я (зберігаються локально у профілі користувача)."""
+"""Управління закладами охорони здоров'я (зберігаються локально у профілі користувача).
+При першому встановленні всі поля порожні — кожен користувач заповнює свій заклад індивідуально.
+"""
 
 from __future__ import annotations
 
@@ -37,7 +39,6 @@ class Institution:
         )
 
     def to_template_context(self) -> dict[str, str]:
-        """Формує теги для шапки форми № 013/о, включно з 8 клітинками ЄДРПОУ."""
         digits = "".join(ch for ch in self.edrpou if ch.isdigit())[:8]
         ctx: dict[str, str] = {
             "ЗАКЛАД_МІНІСТЕРСТВО": self.ministry,
@@ -50,12 +51,13 @@ class Institution:
 
 
 def default_institution() -> Institution:
+    """Порожній профіль закладу для чистого першого запуску."""
     return Institution(
-        inst_id="default_nir",
-        ministry="Міністерство охорони здоров'я України",
-        name="Державне некомерційне підприємство «Національний інститут раку»",
-        address="03022, м. Київ, вул. Юлії Здановської, 33/43",
-        edrpou="02011976",
+        inst_id="default_inst",
+        ministry="",
+        name="",
+        address="",
+        edrpou="",
     )
 
 

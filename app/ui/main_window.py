@@ -1,11 +1,4 @@
-"""Головне вікно програми (PySide6, версія 2):
-- світла/темна тема;
-- вкладка «Заклад» із кількома профілями та 8-клітинковим ЄДРПОУ;
-- заготовки текстів (спільні + особисті) біля кожного великого поля;
-- очищення зайвих лапок Google Таблиць при вставці;
-- точний автопідрахунок сторінок протокольної частини через MS Word COM;
-- фонова неблокуюча перевірка оновлень при запуску (шаблони, заготовки, GitHub Releases).
-"""
+"""Головне вікно програми (PySide6, версія 2.1.0)."""
 
 from __future__ import annotations
 
@@ -47,29 +40,41 @@ from ..updater import ReleaseInfo, check_app_release, update_templates_from_mani
 from ..validators import calculate_bed_days, validate_protocol
 from .about_dialog import AboutDialog
 from .add_template_dialog import AddTemplateDialog
+from .epicrisis_tab import EpicrisisHistoryTab
 from .institution_tab import InstitutionTab
 from .themes import apply_theme
 from .update_dialog import UpdateDialog
 from .warnings_dialog import WarningsDialog
-from .widgets import SmartLineEdit, SmartPlainTextEdit, SnippetFieldWidget
+from .widgets import (
+    ChecklistWidget,
+    NoWheelComboBox,
+    SmartLineEdit,
+    SnippetFieldWidget,
+)
 
 
-class CyrillicShortcutsFilter(QObject):
-    """Забезпечує роботу Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+Z / Ctrl+Y / Ctrl+A
-    у будь-якій розкладці клавіатури (включно з українською).
+class AppEventFilter(QObject):
+    """Глобальний фільтр подій:
+    1) Ctrl+C/V/X/Z/Y/A працюють у будь-якій розкладці (включно з українською).
+    2) Колесо миші над будь-яким QComboBox НЕ змінює його значення, а прокручує сторінку.
     """
 
     VK_MAP = {
-        0x43: "copy",       # C
-        0x56: "paste",      # V
-        0x58: "cut",        # X
-        0x5A: "undo",       # Z
-        0x59: "redo",       # Y
-        0x41: "selectAll",  # A
+        0x43: "copy",
+        0x56: "paste",
+        0x58: "cut",
+        0x5A: "undo",
+        0x59: "redo",
+        0x41: "selectAll",
     }
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
-        if event.type() != QEvent.KeyPress or not isinstance(event, QKeyEvent):
+        etype = event.type()
+        if etype == QEvent.Wheel and isinstance(obj, QComboBox):
+            event.ignore()
+            return True
+
+        if etype != QEvent.KeyPress or not isinstance(event, QKeyEvent):
             return False
         mods = event.modifiers()
         if not (mods & Qt.ControlModifier) or (mods & Qt.AltModifier):
@@ -96,10 +101,10 @@ class CyrillicShortcutsFilter(QObject):
 
 
 class BackgroundUpdateWorker(QThread):
-    """Фонова перевірка оновлень при запуску (не блокує старт і не падає без інтернету)."""
+    """Фонова перевірка оновлень при запуску (без git, по HTTPS, без токенів)."""
 
     content_updated = Signal(list)
-    release_available = Signal(object)  # ReleaseInfo
+    release_available = Signal(object)
 
     def __init__(self, manifest_url: str, github_repo: str, parent=None) -> None:
         super().__init__(parent)
@@ -121,7 +126,7 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} (v{APP_VERSION})")
-        self.resize(1120, 790)
+        self.resize(1140, 800)
 
         self.settings = AppSettings.load()
         self.templates: list[TemplateInfo] = []
@@ -142,7 +147,6 @@ class MainWindow(QMainWindow):
         self._apply_current_theme()
         self._reload_templates(select_id=self.settings.last_template_id)
 
-        # Запускаємо тиху фонову перевірку оновлень після показу вікна
         QTimer.singleShot(400, self._start_background_update_check)
 
     def _build_ui(self) -> None:
@@ -201,7 +205,7 @@ class MainWindow(QMainWindow):
 
         tpl_row = QHBoxLayout()
         tpl_row.addWidget(QLabel("Шаблон:"))
-        self.combo_templates = QComboBox()
+        self.combo_templates = NoWheelComboBox()
         self.combo_templates.currentIndexChanged.connect(self._on_template_changed)
         tpl_row.addWidget(self.combo_templates, 1)
         self.lbl_tpl_ver = QLabel("")
@@ -210,13 +214,29 @@ class MainWindow(QMainWindow):
         main_layout.addLayout(tpl_row)
 
         self.tabs = QTabWidget()
+        self.tabs.currentChanged.connect(self._on_tab_changed)
         main_layout.addWidget(self.tabs, 1)
 
-        # Постійна вкладка «Заклад»
+        # Постійні вкладки: «Епікриз в історію» та «Заклад»
+        self.epicrisis_tab = EpicrisisHistoryTab(
+            get_protocol_values=self.get_values,
+            get_export_dir=lambda: self.settings.last_export_dir,
+            set_export_dir=self._update_export_dir,
+        )
+        self.epicrisis_tab.changed.connect(self._schedule_autosave)
+
         self.institution_tab = InstitutionTab(selected_id=self.settings.selected_institution_id)
         self.institution_tab.institution_changed.connect(self._on_institution_changed)
 
         self.statusBar().showMessage("Готово до роботи (офлайн-режим).")
+
+    def _update_export_dir(self, folder: str) -> None:
+        self.settings.last_export_dir = folder
+        self.settings.save()
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self.tabs.widget(index) is self.epicrisis_tab:
+            self.epicrisis_tab.refresh_preview()
 
     # --- Тема ---
 
@@ -246,7 +266,6 @@ class MainWindow(QMainWindow):
         self._bg_worker.start()
 
     def _on_bg_content_updated(self, items: list[str]) -> None:
-        # Оновлюємо заготовки на місці, не затираючи введені дані користувача
         for sw in self.snippet_widgets:
             sw.refresh_snippets()
         self.statusBar().showMessage("Фоново оновлено: " + "; ".join(items))
@@ -286,12 +305,23 @@ class MainWindow(QMainWindow):
             self._load_template(self.templates[selected_idx])
         else:
             self.current_template = None
+            self._detach_permanent_tabs()
             self.tabs.clear()
             self.field_widgets.clear()
             self.snippet_widgets.clear()
-            self.tabs.addTab(self.institution_tab, "Заклад")
+            self._attach_permanent_tabs()
             self.lbl_tpl_ver.setText("")
             self.statusBar().showMessage("У папці templates\\ не знайдено шаблонів.")
+
+    def _detach_permanent_tabs(self) -> None:
+        for w in (self.epicrisis_tab, self.institution_tab):
+            idx = self.tabs.indexOf(w)
+            if idx != -1:
+                self.tabs.removeTab(idx)
+
+    def _attach_permanent_tabs(self) -> None:
+        self.tabs.addTab(self.epicrisis_tab, "Епікриз в історію")
+        self.tabs.addTab(self.institution_tab, "Заклад")
 
     def _on_template_changed(self, index: int) -> None:
         if 0 <= index < len(self.templates):
@@ -308,11 +338,7 @@ class MainWindow(QMainWindow):
         self._restore_autosave()
 
     def _build_form_for_template(self, tpl: TemplateInfo) -> None:
-        # Забираємо вкладку «Заклад» перед очищенням, щоб не знищити її
-        inst_idx = self.tabs.indexOf(self.institution_tab)
-        if inst_idx != -1:
-            self.tabs.removeTab(inst_idx)
-
+        self._detach_permanent_tabs()
         self.tabs.clear()
         self.field_widgets.clear()
         self.snippet_widgets.clear()
@@ -354,8 +380,7 @@ class MainWindow(QMainWindow):
             scroll.setWidget(container)
             self.tabs.addTab(scroll, tab_name)
 
-        # Додаємо вкладку «Заклад»
-        self.tabs.addTab(self.institution_tab, "Заклад")
+        self._attach_permanent_tabs()
 
         for trigger_tag in ("ДОСТАВЛЕНИЙ", "ДАТА_СМЕРТІ"):
             w = self.field_widgets.get(trigger_tag)
@@ -367,12 +392,18 @@ class MainWindow(QMainWindow):
 
     def _create_field_widget(self, f: FieldSpec) -> QWidget:
         if f.field_type == "choice":
-            w = QComboBox()
+            w = NoWheelComboBox()
             w.setEditable(True)
             w.addItem("")
             for opt in f.options:
                 w.addItem(opt)
             w.currentTextChanged.connect(self._schedule_autosave)
+            self.field_widgets[f.tag] = w
+            return w
+
+        if f.field_type == "checklist":
+            w = ChecklistWidget(f.options)
+            w.changed.connect(self._schedule_autosave)
             self.field_widgets[f.tag] = w
             return w
 
@@ -404,6 +435,8 @@ class MainWindow(QMainWindow):
             return w.toPlainText()
         if isinstance(w, QComboBox):
             return w.currentText()
+        if isinstance(w, ChecklistWidget):
+            return w.value()
         return ""
 
     def _set_widget_value(self, w: QWidget, value: str) -> None:
@@ -413,15 +446,20 @@ class MainWindow(QMainWindow):
             w.setPlainText(value)
         elif isinstance(w, QComboBox):
             w.setCurrentText(value)
+        elif isinstance(w, ChecklistWidget):
+            w.set_value(value)
 
     def get_values(self) -> dict[str, str]:
-        return {tag: self._get_widget_value(w) for tag, w in self.field_widgets.items()}
+        vals = {tag: self._get_widget_value(w) for tag, w in self.field_widgets.items()}
+        vals.update(self.epicrisis_tab.get_extra_values())
+        return vals
 
     def set_values(self, data: dict[str, str]) -> None:
         self._loading_values = True
         try:
             for tag, w in self.field_widgets.items():
                 self._set_widget_value(w, str(data.get(tag, "")))
+            self.epicrisis_tab.set_extra_values(data)
             bed_val = str(data.get("ЛІЖКО_ДНІВ", "")).strip()
             self._bed_days_manual = bool(bed_val)
         finally:
@@ -493,7 +531,7 @@ class MainWindow(QMainWindow):
     # --- Кнопки дій ---
 
     def _on_new(self) -> None:
-        if any(v.strip() for v in self.get_values().values()):
+        if any(v.strip() for k, v in self.get_values().items() if not k.startswith("ЕПІКРИЗ_")):
             ans = QMessageBox.question(
                 self,
                 "Новий протокол",
@@ -592,8 +630,10 @@ class MainWindow(QMainWindow):
             return
 
         values = self.get_values()
-        # Ігноруємо порожній СТОРІНОК у попередженнях, бо його рахує Word автоматично
-        fields_for_check = [f for f in self.current_template.fields if f.tag != "СТОРІНОК"]
+        fields_for_check = [
+            f for f in self.current_template.fields
+            if f.tag not in ("СТОРІНОК", "ПРИЧИНИ_ПІДКРЕСЛЕННЯ")
+        ]
         warnings = validate_protocol(fields_for_check, values)
         if warnings:
             dlg = WarningsDialog(warnings, parent=self)
@@ -612,7 +652,6 @@ class MainWindow(QMainWindow):
             return
 
         out_path = Path(path_str)
-        # Об'єднуємо поля форми з реквізитами закладу охорони здоров'я
         full_context = dict(values)
         full_context.update(self.institution_tab.get_current_context())
 

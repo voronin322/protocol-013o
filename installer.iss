@@ -1,6 +1,6 @@
 ; Скрипт Inno Setup 6 для збірки Setup.exe (без прав адміністратора)
 #define MyAppName "Протокол 013/о"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "Дмитро Воронін"
 #define MyAppExeName "Protocol013.exe"
 
@@ -15,6 +15,7 @@ DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 LicenseFile=LICENSE_UA.txt
+SetupIconFile=app\assets\icon.ico
 OutputDir=dist_installer
 OutputBaseFilename=Protocol013_Setup_v{#MyAppVersion}
 Compression=lzma2/max

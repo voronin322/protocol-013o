@@ -1,10 +1,11 @@
 """Рендеринг DOCX-шаблонів через docxtpl (autoescape=True), багаторядкові абзаци,
-розумне розміщення МКХ-10 у частині I причини смерті та точний підрахунок сторінок
-протокольної частини через встановлений Microsoft Word (COM).
+підкреслення причин розбіжності у п. 18, розміщення МКХ-10 у частині I причини смерті
+та точний підрахунок сторінок протокольної частини через встановлений Microsoft Word (COM).
 """
 
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,15 @@ W = f"{{{W_NS}}}"
 XML_SPACE = f"{{{XML_NS}}}space"
 
 PARA_SPLIT_MARKER = "\uE000\uE001PARA\uE001\uE000"
+
+DISCREPANCY_PHRASES = {
+    "1": r"об[’']єктивні труднощі діагностики\s*[–-]\s*1",
+    "2": r"короткочасне перебування у лікарні\s*[–-]\s*2",
+    "3": r"недообстеження хворого\s*[–-]\s*3",
+    "4": r"переоцінка даних обстеження\s*[–-]\s*4",
+    "5": r"рідкісне захворювання\s*[–-]\s*5",
+    "6": r"неправильне оформлення діагнозу\s*[–-]\s*6",
+}
 
 
 @dataclass
@@ -57,6 +67,65 @@ def resolve_cause_of_death_icd(context: Mapping[str, str]) -> dict[str, str]:
     if last_filled_icd_tag is not None:
         result[last_filled_icd_tag] = icd_code
     return result
+
+
+def _apply_discrepancy_underlines(container: etree._Element, selected_raw: str) -> None:
+    """Підкреслює вибрані причини розбіжності діагнозів (1–6) у блоці 18."""
+    codes = {ch for ch in re.findall(r"[1-6]", selected_raw or "")}
+    if not codes:
+        return
+
+    active_patterns = [
+        re.compile(DISCREPANCY_PHRASES[c], re.I) for c in sorted(codes) if c in DISCREPANCY_PHRASES
+    ]
+    if not active_patterns:
+        return
+
+    for p in container.findall(f".//{W}p"):
+        full_text = "".join(t.text or "" for t in p.findall(f".//{W}t"))
+        if not full_text:
+            continue
+        # Шукаємо діапазони збігів у тексті абзацу
+        spans: list[tuple[int, int]] = []
+        for pat in active_patterns:
+            for m in pat.finditer(full_text):
+                spans.append((m.start(), m.end()))
+        if not spans:
+            continue
+
+        spans.sort()
+        # Беремо rPr першого run для збереження шрифту/кегля
+        runs = p.findall(f"{W}r")
+        base_rpr = runs[0].find(f"{W}rPr") if runs else None
+        for r in runs:
+            p.remove(r)
+
+        def add_run(seg: str, underline: bool) -> None:
+            if not seg:
+                return
+            r = etree.SubElement(p, f"{W}r")
+            rpr = deepcopy(base_rpr) if base_rpr is not None else etree.Element(f"{W}rPr")
+            u_el = rpr.find(f"{W}u")
+            if underline:
+                if u_el is None:
+                    u_el = etree.SubElement(rpr, f"{W}u")
+                u_el.set(f"{W}val", "single")
+            else:
+                if u_el is not None:
+                    rpr.remove(u_el)
+            r.append(rpr)
+            t = etree.SubElement(r, f"{W}t")
+            t.set(XML_SPACE, "preserve")
+            t.text = seg
+
+        pos = 0
+        for s, e in spans:
+            if s > pos:
+                add_run(full_text[pos:s], False)
+            add_run(full_text[s:e], True)
+            pos = e
+        if pos < len(full_text):
+            add_run(full_text[pos:], False)
 
 
 def _split_marked_paragraphs(container: etree._Element) -> None:
@@ -138,7 +207,6 @@ def render_protocol(
 ) -> Path:
     """Рендерить шаблон із контекстом (autoescape=True) і зберігає .docx."""
     merged = dict(context)
-    # Автоматично розставляємо МКХ10 у відповідний квадратик причини смерті
     merged.update(resolve_cause_of_death_icd(merged))
 
     render_ctx: dict[str, str] = {}
@@ -155,6 +223,8 @@ def render_protocol(
 
     doc = tpl.docx
     _split_marked_paragraphs(doc.element.body)
+    _apply_discrepancy_underlines(doc.element.body, merged.get("ПРИЧИНИ_ПІДКРЕСЛЕННЯ", ""))
+
     for section in doc.sections:
         for part in (
             section.header,
@@ -175,7 +245,6 @@ def render_protocol(
 def count_protocol_pages_word(docx_path: Path) -> tuple[int, int]:
     """Визначає через встановлений Microsoft Word (COM):
     (кількість_сторінок_протокольної_частини_від_п22, загальна_кількість_сторінок).
-    Кидає виняток, якщо MS Word недоступний.
     """
     import pythoncom
     import win32com.client
@@ -194,7 +263,6 @@ def count_protocol_pages_word(docx_path: Path) -> tuple[int, int]:
         doc.Repaginate()
         total_pages = int(doc.ComputeStatistics(WD_STATISTIC_PAGES))
 
-        # Шукаємо початок пункту 22 ("22. Результати")
         rng = doc.Content
         find = rng.Find
         find.ClearFormatting()
@@ -203,7 +271,6 @@ def count_protocol_pages_word(docx_path: Path) -> tuple[int, int]:
             page_22 = int(rng.Information(WD_ACTIVE_END_PAGE_NUMBER))
             protocol_pages = max(1, total_pages - page_22 + 1)
         else:
-            # Якщо в іншому шаблоні немає п. 22 — не вгадуємо
             raise RuntimeError("У документі не знайдено заголовок пункту 22.")
 
         return protocol_pages, total_pages
@@ -227,10 +294,7 @@ def render_protocol_with_page_count(
     output_path: Path,
     auto_count_pages: bool = True,
 ) -> RenderReport:
-    """Рендерить DOCX і, якщо auto_count_pages=True, автоматично рахує кількість сторінок
-    протокольної частини через MS Word COM, вставляє число й перевіряє ще раз.
-    Якщо MS Word відсутній — не вгадує, зберігає з введеним значенням і повертає підказку.
-    """
+    """Рендерить DOCX і автоматично рахує кількість сторінок протокольної частини через MS Word COM."""
     ctx = dict(context)
     user_pages = (ctx.get("СТОРІНОК", "") or "").strip()
 
@@ -243,7 +307,6 @@ def render_protocol_with_page_count(
             word_used=False,
         )
 
-    # Перший прохід (з тимчасовим '1' або значенням користувача)
     first_ctx = dict(ctx)
     if not user_pages:
         first_ctx["СТОРІНОК"] = "1"
@@ -252,7 +315,6 @@ def render_protocol_with_page_count(
     try:
         pages_1, total_1 = count_protocol_pages_word(output_path)
     except Exception as exc:
-        # Word недоступний: повертаємо вихідне значення користувача (не вгадуємо!)
         if not user_pages:
             render_protocol(template_path, ctx, output_path)
         return RenderReport(
@@ -266,7 +328,6 @@ def render_protocol_with_page_count(
             ),
         )
 
-    # Другий прохід: вставляємо точну кількість сторінок і перевіряємо ще раз через Word
     ctx["СТОРІНОК"] = str(pages_1)
     render_protocol(template_path, ctx, output_path)
     try:
