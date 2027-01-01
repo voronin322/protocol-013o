@@ -314,8 +314,14 @@ def patch_document(xml_bytes: bytes) -> bytes:
     set_paragraph_text(ps39[0], "20-21. Клінічно-патолого-анатомічний епікриз:", sz="22")
     set_paragraph_text(ps39[1], "{{КП_ЕПІКРИЗ}}", sz="22")
 
-    # R40..R41
-    set_paragraph_text(cell_ps(t1, 40)[0], "Протокольна частина на\t\t{{СТОРІНОК}} сторінках додається.", sz="22")
+    # R40..R41 (один пробіл замість \t\t + відмінювання сторінці/сторінках)
+    set_paragraph_text(
+        cell_ps(t1, 40)[0],
+        "Протокольна частина на {{СТОРІНОК}} "
+        "{% if (СТОРІНОК|string).strip().endswith('1') and not (СТОРІНОК|string).strip().endswith('11') %}"
+        "сторінці{% else %}сторінках{% endif %} додається.",
+        sz="22",
+    )
     set_paragraph_text(cell_ps(t1, 41, 1)[0], "{{ПАТОЛОГОАНАТОМ}}", sz="22")
     set_paragraph_text(cell_ps(t1, 41, 3)[0], "{{ЗАВ_ВІДДІЛЕННЯ}}", sz="22")
 
@@ -393,7 +399,13 @@ def patch_document(xml_bytes: bytes) -> bytes:
     center_paragraph_clean(cell_ps(t2, 8)[0])
     set_paragraph_text(cell_ps(t2, 8)[1], "{{ГІСТОЛОГІЯ}}", sz="22")
 
-    set_paragraph_text(cell_ps(t2, 9)[0], "Додаток на {{ДОДАТОК_АРКУШІВ}} аркушах", sz="22")
+    set_paragraph_text(
+        cell_ps(t2, 9)[0],
+        "Додаток на {{ДОДАТОК_АРКУШІВ}} "
+        "{% if (ДОДАТОК_АРКУШІВ|string).strip().endswith('1') and not (ДОДАТОК_АРКУШІВ|string).strip().endswith('11') %}"
+        "аркуші{% else %}аркушах{% endif %}",
+        sz="22",
+    )
     set_paragraph_text(cell_ps(t2, 10)[0], "Схеми, таблиці, малюнки (скільки) {{СХЕМИ_МАЛЮНКИ}}", sz="22")
     set_paragraph_text(cell_ps(t2, 11)[0], "Дата обговорення на конференції {{ДАТА_КОНФЕРЕНЦІЇ}}", sz="22")
     set_paragraph_text(cell_ps(t2, 12, 2)[0], "{{ПАТОЛОГОАНАТОМ}}", sz="22")
@@ -404,7 +416,7 @@ def patch_document(xml_bytes: bytes) -> bytes:
 
 FIELDS_SPEC = {
     "name": "Форма № 013/о — Протокол патолого-анатомічного дослідження",
-    "version": "2.5.3",
+    "version": "2.5.4",
     "description": "Офіційна форма первинної облікової документації № 013/о (Наказ МОЗ України № 110 від 14.02.2012)",
     "tabs": [
         "Загальне",
