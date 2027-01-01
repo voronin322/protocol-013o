@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import sys
 from pathlib import Path
 
@@ -9,6 +10,17 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from app.ui.main_window import AppEventFilter, MainWindow
+
+
+def _set_windows_app_id() -> None:
+    """Задає окремий AppUserModelID, щоб Windows показувала нашу іконку на панелі завдань."""
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "DmytroVoronin.Protocol013.App"
+            )
+        except Exception:
+            pass
 
 
 def _find_icon_path() -> Path | None:
@@ -26,19 +38,22 @@ def _find_icon_path() -> Path | None:
 
 
 def main() -> int:
+    _set_windows_app_id()
+
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
     icon_path = _find_icon_path()
-    if icon_path is not None:
-        app.setWindowIcon(QIcon(str(icon_path)))
+    icon = QIcon(str(icon_path)) if icon_path is not None else QIcon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
 
     app_filter = AppEventFilter(app)
     app.installEventFilter(app_filter)
 
     window = MainWindow()
-    if icon_path is not None:
-        window.setWindowIcon(QIcon(str(icon_path)))
+    if not icon.isNull():
+        window.setWindowIcon(icon)
     window.show()
     return app.exec()
 

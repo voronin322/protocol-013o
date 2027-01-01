@@ -214,10 +214,12 @@ def validate_protocol(
     """Повертає список неблокуючих попереджень перед формуванням DOCX."""
     warnings: list[str] = []
 
-    # 1. Дати: смерть раніше госпіталізації
+    # 1. Дати: смерть раніше госпіталізації, розтин раніше смерті, узгодженість дат протоколу/розтину/свідоцтва
     d_admit = parse_date(values.get("ДОСТАВЛЕНИЙ", ""))
     d_death = parse_date(values.get("ДАТА_СМЕРТІ", ""))
     d_autopsy = parse_date(values.get("ДАТА_РОЗТИНУ", ""))
+    d_protocol = parse_date(values.get("ДАТА_ПРОТОКОЛУ", ""))
+    d_cert = parse_date(values.get("СВІДОЦТВО_ДАТА", ""))
 
     if d_admit and d_death and d_death < d_admit:
         warnings.append(
@@ -228,6 +230,21 @@ def validate_protocol(
         warnings.append(
             f"Дата розтину ({d_autopsy.strftime('%d.%m.%Y')}) раніше за дату смерті "
             f"({d_death.strftime('%d.%m.%Y')})!"
+        )
+    if d_protocol and d_autopsy and d_protocol != d_autopsy:
+        warnings.append(
+            f"Дата протоколу ({d_protocol.strftime('%d.%m.%Y')}) не збігається з датою розтину "
+            f"({d_autopsy.strftime('%d.%m.%Y')})."
+        )
+    if d_protocol and d_cert and d_protocol != d_cert:
+        warnings.append(
+            f"Дата свідоцтва про смерть ({d_cert.strftime('%d.%m.%Y')}) не збігається з датою протоколу "
+            f"({d_protocol.strftime('%d.%m.%Y')})."
+        )
+    elif d_autopsy and d_cert and d_autopsy != d_cert:
+        warnings.append(
+            f"Дата свідоцтва про смерть ({d_cert.strftime('%d.%m.%Y')}) не збігається з датою розтину "
+            f"({d_autopsy.strftime('%d.%m.%Y')})."
         )
 
     # 2. Маса органів у тексті протоколу vs поля антропометрії

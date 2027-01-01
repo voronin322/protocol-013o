@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QProgressDialog,
     QPushButton,
     QScrollArea,
     QTabWidget,
@@ -36,7 +37,13 @@ from ..models import AppSettings, FieldSpec, TemplateInfo
 from ..paths import autosave_dir
 from ..renderer import render_protocol_with_page_count
 from ..template_manager import list_templates
-from ..updater import ReleaseInfo, check_app_release, update_templates_from_manifest
+from ..updater import (
+    ReleaseInfo,
+    check_app_release,
+    download_installer,
+    launch_silent_self_update,
+    update_templates_from_manifest,
+)
 from ..validators import calculate_bed_days, validate_protocol
 from .about_dialog import AboutDialog
 from .add_template_dialog import AddTemplateDialog
@@ -98,6 +105,23 @@ class AppEventFilter(QObject):
                 method()
                 return True
         return False
+
+
+class InstallerDownloadWorker(QThread):
+    progress = Signal(int, int)
+    finished_ok = Signal(object)  # Path
+    failed = Signal(str)
+
+    def __init__(self, url: str, parent=None) -> None:
+        super().__init__(parent)
+        self.url = url
+
+    def run(self) -> None:
+        try:
+            path = download_installer(self.url, progress_callback=self.progress.emit)
+            self.finished_ok.emit(path)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class BackgroundUpdateWorker(QThread):
@@ -224,6 +248,8 @@ class MainWindow(QMainWindow):
             set_export_dir=self._update_export_dir,
         )
         self.epicrisis_tab.changed.connect(self._schedule_autosave)
+        self.epicrisis_tab.cert_num_changed.connect(self._on_epicrisis_cert_num_changed)
+        self.epicrisis_tab.cert_date_changed.connect(self._on_epicrisis_cert_date_changed)
 
         self.institution_tab = InstitutionTab(selected_id=self.settings.selected_institution_id)
         self.institution_tab.institution_changed.connect(self._on_institution_changed)
@@ -271,15 +297,62 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Фоново оновлено: " + "; ".join(items))
 
     def _on_bg_release_available(self, rel: ReleaseInfo) -> None:
+        self._prompt_in_app_update(rel)
+
+    def _prompt_in_app_update(self, rel: ReleaseInfo) -> None:
         ans = QMessageBox.question(
             self,
-            "Доступна нова версія програми",
-            f"Вийшла нова версія {APP_NAME}: v{rel.version} (у вас v{APP_VERSION}).\n\n"
-            "Бажаєте відкрити сторінку завантаження?",
+            "Доступне оновлення програми",
+            f"Вийшла нова версія {APP_NAME}: v{rel.version} (поточна: v{APP_VERSION}).\n\n"
+            "Оновити програму автоматично зараз? "
+            "(Особисті заготовки, заклади та чернетки збережуться.)",
             QMessageBox.Yes | QMessageBox.No,
         )
-        if ans == QMessageBox.Yes:
+        if ans != QMessageBox.Yes:
+            return
+
+        if not (rel.download_url and rel.download_url.lower().endswith(".exe")):
             webbrowser.open(rel.download_url or rel.html_url)
+            return
+
+        self._save_autosave()
+        dlg = QProgressDialog(f"Завантаження оновлення v{rel.version}...", "Скасувати", 0, 100, self)
+        dlg.setWindowTitle("Оновлення програми")
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setAutoClose(False)
+        dlg.setAutoReset(False)
+        dlg.show()
+
+        self._dl_worker = InstallerDownloadWorker(rel.download_url, parent=self)
+
+        def on_prog(done: int, total: int) -> None:
+            if total > 0:
+                dlg.setMaximum(100)
+                dlg.setValue(int(done * 100 / total))
+            else:
+                dlg.setMaximum(0)
+
+        def on_ok(installer_path: Path) -> None:
+            dlg.close()
+            try:
+                launch_silent_self_update(installer_path)
+                QApplication.quit()
+            except Exception as exc:
+                QMessageBox.critical(self, "Помилка оновлення", f"Не вдалося запустити оновлення:\n{exc}")
+
+        def on_fail(err: str) -> None:
+            dlg.close()
+            QMessageBox.warning(
+                self,
+                "Помилка завантаження",
+                f"Не вдалося завантажити оновлення:\n{err}\n\nВи можете завантажити його вручну зі сторінки релізу.",
+            )
+
+        self._dl_worker.progress.connect(on_prog)
+        self._dl_worker.finished_ok.connect(on_ok)
+        self._dl_worker.failed.connect(on_fail)
+        dlg.canceled.connect(self._dl_worker.terminate)
+        self._dl_worker.start()
 
     # --- Заклад ---
 
@@ -390,6 +463,17 @@ class MainWindow(QMainWindow):
         if isinstance(bed_w, QLineEdit):
             bed_w.textEdited.connect(self._on_bed_days_edited)
 
+        # Двостороння синхронізація свідоцтва про смерть + автосинхронізація дат
+        w_cnum = self.field_widgets.get("СВІДОЦТВО_НОМЕР")
+        if isinstance(w_cnum, QLineEdit):
+            w_cnum.textChanged.connect(lambda t: self.epicrisis_tab.sync_cert_from_protocol(cert_num=t))
+        w_cdate = self.field_widgets.get("СВІДОЦТВО_ДАТА")
+        if isinstance(w_cdate, QLineEdit):
+            w_cdate.textChanged.connect(lambda t: self.epicrisis_tab.sync_cert_from_protocol(cert_date=t))
+        w_pdate = self.field_widgets.get("ДАТА_ПРОТОКОЛУ")
+        if isinstance(w_pdate, QLineEdit):
+            w_pdate.textEdited.connect(self._on_protocol_date_edited)
+
     def _create_field_widget(self, f: FieldSpec) -> QWidget:
         if f.field_type == "choice":
             w = NoWheelComboBox()
@@ -417,6 +501,24 @@ class MainWindow(QMainWindow):
             sw.editor.textChanged.connect(self._schedule_autosave)
             self.field_widgets[f.tag] = sw.editor
             self.snippet_widgets.append(sw)
+            if f.tag == "КП_ЕПІКРИЗ":
+                lbl_cnt = QLabel("")
+                sw.layout().addWidget(lbl_cnt)
+
+                def _update_epic_counter() -> None:
+                    n = len(sw.editor.toPlainText().strip())
+                    soft_lim = 3200
+                    if n > soft_lim:
+                        lbl_cnt.setStyleSheet("color: #dc2626; font-weight: bold;")
+                        lbl_cnt.setText(
+                            f"Символів в епікризі: {n} / {soft_lim} (перевищено орієнтир для 1 сторінки в історію)"
+                        )
+                    else:
+                        lbl_cnt.setStyleSheet("")
+                        lbl_cnt.setText(f"Символів в епікризі: {n} / {soft_lim} (орієнтир для 1 сторінки в історію)")
+
+                sw.editor.textChanged.connect(_update_epic_counter)
+                _update_epic_counter()
             return sw
 
         w = SmartLineEdit()
@@ -466,6 +568,26 @@ class MainWindow(QMainWindow):
             self._loading_values = False
 
     # --- Автопідрахунок ліжко-днів ---
+
+    def _on_epicrisis_cert_num_changed(self, text: str) -> None:
+        w = self.field_widgets.get("СВІДОЦТВО_НОМЕР")
+        if isinstance(w, QLineEdit) and w.text() != text:
+            w.blockSignals(True)
+            w.setText(text)
+            w.blockSignals(False)
+
+    def _on_epicrisis_cert_date_changed(self, text: str) -> None:
+        w = self.field_widgets.get("СВІДОЦТВО_ДАТА")
+        if isinstance(w, QLineEdit) and w.text() != text:
+            w.blockSignals(True)
+            w.setText(text)
+            w.blockSignals(False)
+
+    def _on_protocol_date_edited(self, text: str) -> None:
+        """Автоматично підставляє дату протоколу в дату свідоцтва, якщо вона ще порожня."""
+        w_cdate = self.field_widgets.get("СВІДОЦТВО_ДАТА")
+        if isinstance(w_cdate, QLineEdit) and not w_cdate.text().strip():
+            w_cdate.setText(text)
 
     def _on_bed_days_edited(self, text: str) -> None:
         self._bed_days_manual = bool(text.strip())

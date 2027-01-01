@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-echo === Building Protocol013 v2.1.0 (PyInstaller --onedir) ===
+echo === Building Protocol013 v2.2.0 (PyInstaller --onedir) ===
 
 set PYTHON=.venv\Scripts\python.exe
 if not exist "%PYTHON%" (

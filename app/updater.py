@@ -305,3 +305,54 @@ def check_app_release(
         download_url=download_url,
         notes=str(raw.get("body", "") or ""),
     )
+
+
+def download_installer(
+    download_url: str,
+    progress_callback=None,
+    timeout: int = 30,
+) -> Path:
+    """Завантажує Setup.exe з GitHub Releases по HTTPS у тимчасову папку."""
+    import tempfile
+
+    safe_url = _validate_https_url(download_url)
+    req = urllib.request.Request(
+        safe_url,
+        headers={"User-Agent": "Protocol013-Updater/2.2"},
+        method="GET",
+    )
+    fname = Path(urllib.parse.urlparse(safe_url).path).name or "Protocol013_Setup.exe"
+    dest = Path(tempfile.gettempdir()) / fname
+
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        with dest.open("wb") as f:
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                if progress_callback is not None:
+                    progress_callback(done, total)
+    return dest
+
+
+def launch_silent_self_update(installer_path: Path) -> None:
+    """Запускає завантажений Inno Setup у тихому режимі оновлення на місці
+    (закриває поточну програму, оновлює файли без вікон майстра й запускає нову версію).
+    """
+    import subprocess
+
+    subprocess.Popen(
+        [
+            str(installer_path),
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CLOSEAPPLICATIONS",
+            "/RESTARTAPPLICATIONS",
+        ],
+        close_fds=True,
+    )

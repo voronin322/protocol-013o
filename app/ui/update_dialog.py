@@ -125,15 +125,19 @@ class UpdateDialog(QDialog):
                     self.log.appendPlainText(
                         f"  ★ Доступна нова версія програми: v{rel.version} ({rel.download_url})"
                     )
-                    ans = QMessageBox.question(
-                        self,
-                        "Доступне оновлення програми",
-                        f"Доступна нова версія програми: v{rel.version} (поточна: v{APP_VERSION}).\n"
-                        "Відкрити сторінку завантаження?",
-                        QMessageBox.Yes | QMessageBox.No,
-                    )
-                    if ans == QMessageBox.Yes:
-                        webbrowser.open(rel.download_url or rel.html_url)
+                    parent_win = self.parent()
+                    if parent_win is not None and hasattr(parent_win, "_prompt_in_app_update"):
+                        parent_win._prompt_in_app_update(rel)
+                    else:
+                        ans = QMessageBox.question(
+                            self,
+                            "Доступне оновлення програми",
+                            f"Доступна нова версія програми: v{rel.version} (поточна: v{APP_VERSION}).\n"
+                            "Відкрити сторінку завантаження?",
+                            QMessageBox.Yes | QMessageBox.No,
+                        )
+                        if ans == QMessageBox.Yes:
+                            webbrowser.open(rel.download_url or rel.html_url)
                 else:
                     self.log.appendPlainText(f"  • Версія програми v{APP_VERSION} актуальна (або немає зв’язку).")
         finally:

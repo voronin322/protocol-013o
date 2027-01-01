@@ -1,6 +1,7 @@
-; Скрипт Inno Setup 6 для збірки Setup.exe (без прав адміністратора)
+; Скрипт Inno Setup 6 для збірки Setup.exe (без прав адміністратора + тихе автооновлення)
 #define MyAppName "Протокол 013/о"
-#define MyAppVersion "2.1.0"
+#define MyAppShortcutName "Протокол 013-о"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "Дмитро Воронін"
 #define MyAppExeName "Protocol013.exe"
 
@@ -11,7 +12,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppCopyright=Copyright (C) 2027 Дмитро Воронін
 DefaultDirName={localappdata}\Programs\Protocol013
-DefaultGroupName={#MyAppName}
+DefaultGroupName={#MyAppShortcutName}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 LicenseFile=LICENSE_UA.txt
@@ -22,6 +23,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
+CloseApplications=force
+RestartApplications=yes
 
 [Languages]
 Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
@@ -33,8 +36,8 @@ Name: "desktopicon"; Description: "Створити ярлик на робочо
 Source: "dist\Protocol013\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppShortcutName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppShortcutName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Запустити {#MyAppName}"; Flags: nowait postinstall skipifsilent
