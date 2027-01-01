@@ -47,7 +47,7 @@ from ..updater import (
 from ..validators import calculate_bed_days, validate_protocol
 from .about_dialog import AboutDialog
 from .add_template_dialog import AddTemplateDialog
-from .epicrisis_tab import EpicrisisHistoryTab
+from .epicrisis_tab import ALL_SYNCED_TAGS, EpicrisisHistoryTab, estimate_one_page_chars, EPICRISIS_ONE_PAGE_SOFT_LIMIT
 from .institution_tab import InstitutionTab
 from .themes import apply_theme
 from .update_dialog import UpdateDialog
@@ -248,8 +248,7 @@ class MainWindow(QMainWindow):
             set_export_dir=self._update_export_dir,
         )
         self.epicrisis_tab.changed.connect(self._schedule_autosave)
-        self.epicrisis_tab.cert_num_changed.connect(self._on_epicrisis_cert_num_changed)
-        self.epicrisis_tab.cert_date_changed.connect(self._on_epicrisis_cert_date_changed)
+        self.epicrisis_tab.field_edited.connect(self._on_epicrisis_field_edited)
 
         self.institution_tab = InstitutionTab(selected_id=self.settings.selected_institution_id)
         self.institution_tab.institution_changed.connect(self._on_institution_changed)
@@ -262,7 +261,7 @@ class MainWindow(QMainWindow):
 
     def _on_tab_changed(self, index: int) -> None:
         if self.tabs.widget(index) is self.epicrisis_tab:
-            self.epicrisis_tab.refresh_preview()
+            self.epicrisis_tab.sync_all_from_protocol()
 
     # --- Тема ---
 
@@ -463,13 +462,15 @@ class MainWindow(QMainWindow):
         if isinstance(bed_w, QLineEdit):
             bed_w.textEdited.connect(self._on_bed_days_edited)
 
-        # Двостороння синхронізація свідоцтва про смерть + автосинхронізація дат
-        w_cnum = self.field_widgets.get("СВІДОЦТВО_НОМЕР")
-        if isinstance(w_cnum, QLineEdit):
-            w_cnum.textChanged.connect(lambda t: self.epicrisis_tab.sync_cert_from_protocol(cert_num=t))
-        w_cdate = self.field_widgets.get("СВІДОЦТВО_ДАТА")
-        if isinstance(w_cdate, QLineEdit):
-            w_cdate.textChanged.connect(lambda t: self.epicrisis_tab.sync_cert_from_protocol(cert_date=t))
+        # Двостороння синхронізація всіх спільних полів протоколу -> вкладка «Епікриз в історію»
+        for tag in ALL_SYNCED_TAGS:
+            w = self.field_widgets.get(tag)
+            if isinstance(w, QLineEdit):
+                w.textChanged.connect(lambda t, tg=tag: self.epicrisis_tab.sync_field_from_protocol(tg, t))
+            elif isinstance(w, QPlainTextEdit):
+                w.textChanged.connect(
+                    lambda tg=tag, ed=w: self.epicrisis_tab.sync_field_from_protocol(tg, ed.toPlainText())
+                )
         w_pdate = self.field_widgets.get("ДАТА_ПРОТОКОЛУ")
         if isinstance(w_pdate, QLineEdit):
             w_pdate.textEdited.connect(self._on_protocol_date_edited)
@@ -506,18 +507,27 @@ class MainWindow(QMainWindow):
                 sw.layout().addWidget(lbl_cnt)
 
                 def _update_epic_counter() -> None:
-                    n = len(sw.editor.toPlainText().strip())
-                    soft_lim = 3200
-                    if n > soft_lim:
+                    w_diag = self.field_widgets.get("ПАТОЛОГОАНАТОМІЧНИЙ_ДІАГНОЗ")
+                    diag_txt = w_diag.toPlainText() if isinstance(w_diag, QPlainTextEdit) else ""
+                    epic_txt = sw.editor.toPlainText()
+                    raw_len, eff_len = estimate_one_page_chars(diag_txt, epic_txt)
+                    if eff_len > EPICRISIS_ONE_PAGE_SOFT_LIMIT:
                         lbl_cnt.setStyleSheet("color: #dc2626; font-weight: bold;")
                         lbl_cnt.setText(
-                            f"Символів в епікризі: {n} / {soft_lim} (перевищено орієнтир для 1 сторінки в історію)"
+                            f"Діагноз + епікриз: {raw_len} символів (з абзацами ≈ {eff_len} / {EPICRISIS_ONE_PAGE_SOFT_LIMIT}) — "
+                            "перевищено орієнтир 1 сторінки для епікризу в історію"
                         )
                     else:
                         lbl_cnt.setStyleSheet("")
-                        lbl_cnt.setText(f"Символів в епікризі: {n} / {soft_lim} (орієнтир для 1 сторінки в історію)")
+                        lbl_cnt.setText(
+                            f"Діагноз + епікриз: {raw_len} символів (з абзацами ≈ {eff_len} / {EPICRISIS_ONE_PAGE_SOFT_LIMIT}) — "
+                            "орієнтир на 1 сторінку в історію"
+                        )
 
                 sw.editor.textChanged.connect(_update_epic_counter)
+                w_diag_existing = self.field_widgets.get("ПАТОЛОГОАНАТОМІЧНИЙ_ДІАГНОЗ")
+                if isinstance(w_diag_existing, QPlainTextEdit):
+                    w_diag_existing.textChanged.connect(_update_epic_counter)
                 _update_epic_counter()
             return sw
 
@@ -569,19 +579,20 @@ class MainWindow(QMainWindow):
 
     # --- Автопідрахунок ліжко-днів ---
 
-    def _on_epicrisis_cert_num_changed(self, text: str) -> None:
-        w = self.field_widgets.get("СВІДОЦТВО_НОМЕР")
-        if isinstance(w, QLineEdit) and w.text() != text:
-            w.blockSignals(True)
-            w.setText(text)
-            w.blockSignals(False)
-
-    def _on_epicrisis_cert_date_changed(self, text: str) -> None:
-        w = self.field_widgets.get("СВІДОЦТВО_ДАТА")
-        if isinstance(w, QLineEdit) and w.text() != text:
-            w.blockSignals(True)
-            w.setText(text)
-            w.blockSignals(False)
+    def _on_epicrisis_field_edited(self, tag: str, value: str) -> None:
+        w = self.field_widgets.get(tag)
+        if isinstance(w, QLineEdit):
+            if w.text() != value:
+                w.blockSignals(True)
+                w.setText(value)
+                w.blockSignals(False)
+        elif isinstance(w, QPlainTextEdit):
+            if w.toPlainText() != value:
+                w.blockSignals(True)
+                w.setPlainText(value)
+                w.blockSignals(False)
+        if tag == "ДАТА_ПРОТОКОЛУ":
+            self._on_protocol_date_edited(value)
 
     def _on_protocol_date_edited(self, text: str) -> None:
         """Автоматично підставляє дату протоколу в дату свідоцтва, якщо вона ще порожня."""

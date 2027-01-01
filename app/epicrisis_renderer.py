@@ -70,22 +70,22 @@ def render_epicrisis_history(
     """Формує .docx «Епікриз в історію хвороби» із полів протоколу."""
     doc = Document()
 
-    # Поля сторінки A4: 1.5 см (ліво 2.0 см, право 1.5 см)
+    # Поля сторінки A4: компактні 1.2 см зверху/знизу, щоб епікриз із підписами впевнено входив на 1 сторінку
     sec = doc.sections[0]
     sec.page_width = Cm(21.0)
     sec.page_height = Cm(29.7)
-    sec.top_margin = Cm(1.5)
-    sec.bottom_margin = Cm(1.5)
-    sec.left_margin = Cm(2.0)
-    sec.right_margin = Cm(1.5)
+    sec.top_margin = Cm(1.2)
+    sec.bottom_margin = Cm(1.2)
+    sec.left_margin = Cm(1.8)
+    sec.right_margin = Cm(1.4)
 
     # Базовий стиль Normal
     normal = doc.styles["Normal"]
     normal.font.name = "Times New Roman"
     normal.font.size = Pt(11)
     normal.paragraph_format.space_before = Pt(0)
-    normal.paragraph_format.space_after = Pt(2)
-    normal.paragraph_format.line_spacing = 1.08
+    normal.paragraph_format.space_after = Pt(1.5)
+    normal.paragraph_format.line_spacing = 1.05
 
     def add_p(
         text: str = "",
@@ -199,7 +199,7 @@ def render_epicrisis_history(
             _set_run_font(p.add_run(line.strip()), 11.0, bold=False)
 
     # --- Підписи ---
-    add_p("", space_before=8, space_after=2)
+    add_p("", space_before=4, space_after=0)
     sig_rows = [("Лікар-патологоанатом", (context.get("ПАТОЛОГОАНАТОМ", "") or "").strip())]
     if include_head_signature:
         sig_rows.append(
