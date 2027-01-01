@@ -149,8 +149,8 @@ class BackgroundUpdateWorker(QThread):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"{APP_NAME} (v{APP_VERSION})")
-        self.resize(1140, 800)
+        self.setWindowTitle(APP_NAME)
+        self.resize(1160, 810)
 
         self.settings = AppSettings.load()
         self.templates: list[TemplateInfo] = []
@@ -232,9 +232,6 @@ class MainWindow(QMainWindow):
         self.combo_templates = NoWheelComboBox()
         self.combo_templates.currentIndexChanged.connect(self._on_template_changed)
         tpl_row.addWidget(self.combo_templates, 1)
-        self.lbl_tpl_ver = QLabel("")
-        self.lbl_tpl_ver.setObjectName("mutedLabel")
-        tpl_row.addWidget(self.lbl_tpl_ver)
         main_layout.addLayout(tpl_row)
 
         self.tabs = QTabWidget()
@@ -254,6 +251,9 @@ class MainWindow(QMainWindow):
         self.institution_tab.institution_changed.connect(self._on_institution_changed)
 
         self.statusBar().showMessage("Готово до роботи (офлайн-режим).")
+        self.lbl_app_ver = QLabel(f"v{APP_VERSION}  ")
+        self.lbl_app_ver.setObjectName("mutedLabel")
+        self.statusBar().addPermanentWidget(self.lbl_app_ver)
 
     def _update_export_dir(self, folder: str) -> None:
         self.settings.last_export_dir = folder
@@ -382,7 +382,6 @@ class MainWindow(QMainWindow):
             self.field_widgets.clear()
             self.snippet_widgets.clear()
             self._attach_permanent_tabs()
-            self.lbl_tpl_ver.setText("")
             self.statusBar().showMessage("У папці templates\\ не знайдено шаблонів.")
 
     def _detach_permanent_tabs(self) -> None:
@@ -405,7 +404,6 @@ class MainWindow(QMainWindow):
 
     def _load_template(self, tpl: TemplateInfo) -> None:
         self.current_template = tpl
-        self.lbl_tpl_ver.setText(f"v{tpl.version}  ({tpl.template_id})")
         self._build_form_for_template(tpl)
         self._restore_autosave()
 

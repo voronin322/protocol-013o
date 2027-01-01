@@ -1,5 +1,6 @@
 """Управління закладами охорони здоров'я (зберігаються локально у профілі користувача).
-При першому встановленні всі поля порожні — кожен користувач заповнює свій заклад індивідуально.
+За замовчуванням у списку доступний ДНП «Національний інститут раку»,
+користувач може додавати й перемикати будь-які інші заклади.
 """
 
 from __future__ import annotations
@@ -51,13 +52,13 @@ class Institution:
 
 
 def default_institution() -> Institution:
-    """Порожній профіль закладу для чистого першого запуску."""
+    """Стандартний заклад за замовчуванням — ДНП «Національний інститут раку»."""
     return Institution(
-        inst_id="default_inst",
-        ministry="",
-        name="",
-        address="",
-        edrpou="",
+        inst_id="default_nir",
+        ministry="Міністерство охорони здоров'я України",
+        name="Державне некомерційне підприємство «Національний інститут раку»",
+        address="03022, м. Київ, вул. Юлії Здановської, 33/43",
+        edrpou="02011976",
     )
 
 
@@ -70,6 +71,10 @@ def load_institutions() -> list[Institution]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         items = [Institution.from_dict(x) for x in raw if isinstance(x, dict)]
+        # Якщо залишився один порожній дефолтний запис з попередньої версії — заповнюємо стандартом НІР
+        if len(items) == 1 and not items[0].name.strip() and not items[0].edrpou.strip():
+            items = [default_institution()]
+            save_institutions(items)
         return items if items else [default_institution()]
     except Exception:
         return [default_institution()]
