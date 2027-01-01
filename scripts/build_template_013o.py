@@ -286,6 +286,13 @@ def patch_document(xml_bytes: bytes) -> bytes:
         sz="22",
     )
 
+    # Прибираємо зайву горизонтальну полоску зліва під першим квадратиком МКХ-10 (t1[27] c0 top border)
+    tc_stray = t1[27].findall("w:tc", NS)[0]
+    bdr_top = tc_stray.find(".//w:tcBorders/w:top", NS)
+    if bdr_top is not None:
+        bdr_top.set(qn("w:val"), "nil")
+        bdr_top.set(qn("w:sz"), "0")
+
     # R26..R38: п. 19 Причина смерті + 4 квадратики МКХ-10 (9 pt = sz 18, щоб C19.0 вліз в 1 рядок!)
     for row_idx, icd_tag in ((26, "{{МКХ10_А}}"), (28, "{{МКХ10_Б}}"), (30, "{{МКХ10_В}}"), (32, "{{МКХ10_Г}}")):
         p_box = cell_ps(t1, row_idx, 1)[0]
@@ -397,7 +404,7 @@ def patch_document(xml_bytes: bytes) -> bytes:
 
 FIELDS_SPEC = {
     "name": "Форма № 013/о — Протокол патолого-анатомічного дослідження",
-    "version": "2.5.2",
+    "version": "2.5.3",
     "description": "Офіційна форма первинної облікової документації № 013/о (Наказ МОЗ України № 110 від 14.02.2012)",
     "tabs": [
         "Загальне",
