@@ -550,7 +550,11 @@ def build():
                 data = patch_footer(data)
             zout.writestr(item, data)
 
-    out_json.write_text(json.dumps(FIELDS_SPEC, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_json.write_text(
+        json.dumps(FIELDS_SPEC, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
     found_tags = set()
     with zipfile.ZipFile(out_docx, "r") as z:

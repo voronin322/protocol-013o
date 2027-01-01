@@ -60,7 +60,11 @@ def build_manifest(root: Path) -> Path:
         "snippets": snippets_entries,
     }
     out = root / "manifest.json"
-    out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    out.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     print(f"Generated {out}: {len(templates_entries)} template(s), {len(snippets_entries)} snippet pack(s)")
     return out
 

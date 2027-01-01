@@ -1,0 +1,4 @@
+*.json text eol=lf
+*.docx binary
+*.ico binary
+*.png binary
