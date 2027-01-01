@@ -477,6 +477,9 @@ class MainWindow(QMainWindow):
         if f.field_type == "choice":
             w = NoWheelComboBox()
             w.setEditable(True)
+            w.setMinimumWidth(180)
+            if f.placeholder and w.lineEdit() is not None:
+                w.lineEdit().setPlaceholderText(f.placeholder)
             w.addItem("")
             for opt in f.options:
                 w.addItem(opt)

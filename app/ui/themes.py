@@ -92,9 +92,22 @@ QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus {
     border: 1px solid #7c3aed;
     background-color: #ffffff;
 }
+QComboBox {
+    padding-right: 26px;
+}
 QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
     border: none;
-    width: 22px;
+    border-left: 1px solid #e5e5ea;
+}
+QComboBox::down-arrow {
+    width: 0px;
+    height: 0px;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid #5a5a66;
 }
 QComboBox QAbstractItemView {
     background-color: #ffffff;
@@ -276,9 +289,22 @@ QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus {
     border: 1px solid #8b5cf6;
     background-color: #161618;
 }
+QComboBox {
+    padding-right: 26px;
+}
 QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
     border: none;
-    width: 22px;
+    border-left: 1px solid #383838;
+}
+QComboBox::down-arrow {
+    width: 0px;
+    height: 0px;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid #b4b4be;
 }
 QComboBox QAbstractItemView {
     background-color: #202020;
