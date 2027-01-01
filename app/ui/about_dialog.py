@@ -28,8 +28,11 @@ class AboutDialog(QDialog):
         meta = QLabel(
             f"<b>Версія:</b> {APP_VERSION}<br>"
             f"<b>Автор і власник авторського права:</b> {APP_AUTHOR}<br>"
+            f"<b>Для відгуків, подяк і пропозицій:</b> "
+            f'<a href="mailto:dmytrovoronin322@gmail.com">dmytrovoronin322@gmail.com</a><br><br>'
             "Офлайн-програма для формування протоколів патологоанатомічного розтину (форма № 013/о)."
         )
+        meta.setOpenExternalLinks(True)
         meta.setWordWrap(True)
         layout.addWidget(meta)
 
