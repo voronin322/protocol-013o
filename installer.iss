@@ -1,7 +1,7 @@
 ; Скрипт Inno Setup 6 для збірки Setup.exe (без прав адміністратора + тихе автооновлення)
 #define MyAppName "Протокол 013/о"
 #define MyAppShortcutName "Протокол 013-о"
-#define MyAppVersion "2.5.0"
+#define MyAppVersion "2.5.1"
 #define MyAppPublisher "Дмитро Воронін"
 #define MyAppExeName "Protocol013.exe"
 

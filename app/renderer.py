@@ -44,9 +44,22 @@ def _normalize_newlines(value: str) -> str:
     return value.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _is_meaningful_reason(val: str) -> bool:
+    """Рядок причини смерті вважається заповненим, лише якщо там не порожньо і не прочерк (-, –, —)."""
+    s = (val or "").strip()
+    if not s:
+        return False
+    if re.fullmatch(r"[\-–—_.\s]+", s):
+        return False
+    if s.lower() in ("немає", "відсутні", "відсутня", "н/д"):
+        return False
+    return True
+
+
 def resolve_cause_of_death_icd(context: Mapping[str, str]) -> dict[str, str]:
     """Визначає, біля якого рядка частини I (а, б, в, г) ставити код МКХ-10.
-    Код ставиться у квадратик біля останнього заповненого рядка; інші 3 порожні.
+    Код ставиться у квадратик біля останнього реально заповненого рядка (прочерки '-' ігноруються);
+    інші 3 порожні.
     """
     icd_code = (context.get("МКХ10", "") or "").strip()
     rows = [
@@ -61,7 +74,7 @@ def resolve_cause_of_death_icd(context: Mapping[str, str]) -> dict[str, str]:
 
     last_filled_icd_tag: str | None = None
     for reason_tag, icd_tag in rows:
-        if (context.get(reason_tag, "") or "").strip():
+        if _is_meaningful_reason(context.get(reason_tag, "")):
             last_filled_icd_tag = icd_tag
 
     if last_filled_icd_tag is not None:

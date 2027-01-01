@@ -15,7 +15,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from .renderer import resolve_cause_of_death_icd
+from .renderer import _is_meaningful_reason, resolve_cause_of_death_icd
 
 
 def extract_birth_year(dob_raw: str) -> str:
@@ -143,7 +143,7 @@ def render_epicrisis_history(
         )
     ):
         val = (context.get(rtag, "") or "").strip()
-        if not val and idx > 0:
+        if not _is_meaningful_reason(val) and idx > 0:
             continue
         left_txt = icd_map.get(icd_tag, "") or ("І." if idx == 0 else "")
         if idx == 0 and icd_map.get(icd_tag, ""):
