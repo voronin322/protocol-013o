@@ -64,6 +64,48 @@ def ensure_rpr_font(rpr: ET.Element, font_name: str = "Times New Roman", sz: str
             el.set(qn("w:val"), sz)
 
 
+def set_paragraph_runs(
+    p: ET.Element,
+    segments: list[tuple[str, bool]],
+    sz: str = "22",
+) -> None:
+    """Замінює runs в абзаці списком сегментів (текст, bold) із єдиним шрифтом Times New Roman."""
+    runs = p.findall("w:r", NS)
+    for r in runs:
+        p.remove(r)
+
+    for text, is_bold in segments:
+        new_r = ET.SubElement(p, qn("w:r"))
+        rpr = ET.SubElement(new_r, qn("w:rPr"))
+        ensure_rpr_font(rpr, "Times New Roman", sz=sz)
+        b_val = "1" if is_bold else "0"
+        for btag in ("w:b", "w:bCs"):
+            bel = ET.SubElement(rpr, qn(btag))
+            bel.set(qn("w:val"), b_val)
+        parts = text.split("\t")
+        for idx, part in enumerate(parts):
+            if idx > 0:
+                ET.SubElement(new_r, qn("w:tab"))
+            if part or len(parts) == 1:
+                t = ET.SubElement(new_r, qn("w:t"))
+                t.set(qn("xml:space"), "preserve")
+                t.text = part
+
+
+def set_cell_heading_and_body(tc: ET.Element, heading: str, body_tag: str, sz: str = "22") -> None:
+    """Робить у комірці два абзаци: 1-й — жирний заголовок розділу з двокрапкою, 2-й — текст тегу з нового рядка."""
+    ps = tc.findall("w:p", NS)
+    p0 = ps[0]
+    for extra in ps[1:]:
+        tc.remove(extra)
+    set_paragraph_runs(p0, [(heading, True)], sz=sz)
+    p1 = ET.SubElement(tc, qn("w:p"))
+    pPr0 = p0.find("w:pPr", NS)
+    if pPr0 is not None:
+        p1.append(ET.fromstring(ET.tostring(pPr0, encoding="utf-8")))
+    set_paragraph_runs(p1, [(body_tag, False)], sz=sz)
+
+
 def set_paragraph_text(
     p: ET.Element,
     text: str,
@@ -220,56 +262,70 @@ def patch_document(xml_bytes: bytes) -> bytes:
     set_paragraph_text(ps[2], "патолого-анатомічного дослідження № {{НОМЕР_ПРОТОКОЛУ}}", sz="22")
     set_paragraph_text(ps[3], "{{ДАТА_ПРОТОКОЛУ}}", sz="22")
 
-    set_paragraph_text(cell_ps(t1, 8)[0], "Карта стаціонарного хворого №{{КАРТА_НОМЕР}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 9)[0], "1. Прізвище, ім’я, по батькові померлого: {{ПІБ}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 10)[0], "2. Стать: {{СТАТЬ}}. 3. Дата народження: {{ВІК}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 11)[0], "4. Місце проживання: {{ПРОЖИВАННЯ}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 12)[0], "5. Професія (посада) {{ПРОФЕСІЯ}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 13)[0], "6. Доставлений(а): {{ДОСТАВЛЕНИЙ}}", sz="22")
-    set_paragraph_text(
+    set_paragraph_runs(cell_ps(t1, 8)[0], [("Карта стаціонарного хворого № ", True), ("{{КАРТА_НОМЕР}}", False)], sz="22")
+    set_paragraph_runs(cell_ps(t1, 9)[0], [("1. Прізвище, ім’я, по батькові померлого: ", True), ("{{ПІБ}}", False)], sz="22")
+    set_paragraph_runs(
+        cell_ps(t1, 10)[0],
+        [("2. Стать: ", True), ("{{СТАТЬ}}. ", False), ("3. Дата народження: ", True), ("{{ВІК}}", False)],
+        sz="22",
+    )
+    set_paragraph_runs(cell_ps(t1, 11)[0], [("4. Місце проживання: ", True), ("{{ПРОЖИВАННЯ}}", False)], sz="22")
+    set_paragraph_runs(cell_ps(t1, 12)[0], [("5. Професія (посада): ", True), ("{{ПРОФЕСІЯ}}", False)], sz="22")
+    set_paragraph_runs(cell_ps(t1, 13)[0], [("6. Доставлений(а): ", True), ("{{ДОСТАВЛЕНИЙ}}", False)], sz="22")
+    set_paragraph_runs(
         cell_ps(t1, 14)[0],
-        "7. Проведено {{ЛІЖКО_ДНІВ}} ліжко-днів.",
+        [("7. Проведено ліжко-днів: ", True), ("{{ЛІЖКО_ДНІВ}}", False)],
         sz="22",
     )
     # Розносимо п. 7 і п. 8 на окремі рядки таблиці (клонуємо рядок 14 для п. 8)
     row14 = t1[14]
     row_p8 = ET.fromstring(ET.tostring(row14, encoding="utf-8"))
-    set_paragraph_text(
+    set_paragraph_runs(
         row_p8.findall("w:tc", NS)[0].findall("w:p", NS)[0],
-        "8. Дата смерті: {{ДАТА_СМЕРТІ}}",
+        [("8. Дата смерті: ", True), ("{{ДАТА_СМЕРТІ}}", False)],
         sz="22",
     )
     tbl1_el = tbls[1]
     tbl1_el.insert(list(tbl1_el).index(row14) + 1, row_p8)
-    set_paragraph_text(cell_ps(t1, 15)[0], "9. Дата розтину: {{ДАТА_РОЗТИНУ}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 16)[0], "10. Лікуючий лікар: {{ЛІКУЮЧИЙ_ЛІКАР}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 17)[0], "11. Були присутні на розтині: {{ПРИСУТНІ}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 18)[0], "12. Діагноз закладу, що направив: {{ДІАГНОЗ_НАПРАВ}}", sz="22")
-    set_paragraph_text(cell_ps(t1, 19)[0], "13. Діагноз при надходженні: {{ДІАГНОЗ_НАДХОДЖ}}", sz="22")
-    set_paragraph_text(
-        cell_ps(t1, 20)[0],
-        "14. Клінічний діагноз у стаціонарі і дата його встановлення: {{КЛІНІЧНИЙ_ДІАГНОЗ}}",
-        sz="22",
+    set_paragraph_runs(cell_ps(t1, 15)[0], [("9. Дата розтину: ", True), ("{{ДАТА_РОЗТИНУ}}", False)], sz="22")
+    set_paragraph_runs(cell_ps(t1, 16)[0], [("10. Лікуючий лікар: ", True), ("{{ЛІКУЮЧИЙ_ЛІКАР}}", False)], sz="22")
+    set_paragraph_runs(cell_ps(t1, 17)[0], [("11. Були присутні на розтині: ", True), ("{{ПРИСУТНІ}}", False)], sz="22")
+
+    # Розділи 12–17: жирний заголовок із двокрапкою + текст з нового рядка
+    set_cell_heading_and_body(
+        t1[18].findall("w:tc", NS)[0],
+        "12. Діагноз закладу, що направив:",
+        "{{ДІАГНОЗ_НАПРАВ}}",
     )
-    set_paragraph_text(
-        cell_ps(t1, 21)[0],
-        "15. Заключний діагноз і дата його встановлення (основне захворювання, ускладнення, супутні захворювання): {{ЗАКЛЮЧНИЙ_ДІАГНОЗ}}",
-        sz="22",
+    set_cell_heading_and_body(
+        t1[19].findall("w:tc", NS)[0],
+        "13. Діагноз при надходженні:",
+        "{{ДІАГНОЗ_НАДХОДЖ}}",
     )
-    set_paragraph_text(
-        cell_ps(t1, 22)[0],
-        "16. Патолого-анатомічний діагноз (основне захворювання, ускладнення, супутні захворювання): {{ПАТОЛОГОАНАТОМІЧНИЙ_ДІАГНОЗ}}",
-        sz="22",
+    set_cell_heading_and_body(
+        t1[20].findall("w:tc", NS)[0],
+        "14. Клінічний діагноз у стаціонарі і дата його встановлення:",
+        "{{КЛІНІЧНИЙ_ДІАГНОЗ}}",
     )
-    set_paragraph_text(
-        cell_ps(t1, 23)[0],
-        "17. Результати клінічно-лабораторних досліджень: {{ЛАБОРАТОРНІ_ДОСЛІДЖЕННЯ}}",
-        sz="22",
+    set_cell_heading_and_body(
+        t1[21].findall("w:tc", NS)[0],
+        "15. Заключний діагноз і дата його встановлення (основне захворювання, ускладнення, супутні захворювання):",
+        "{{ЗАКЛЮЧНИЙ_ДІАГНОЗ}}",
+    )
+    set_cell_heading_and_body(
+        t1[22].findall("w:tc", NS)[0],
+        "16. Патолого-анатомічний діагноз (основне захворювання, ускладнення, супутні захворювання):",
+        "{{ПАТОЛОГОАНАТОМІЧНИЙ_ДІАГНОЗ}}",
+    )
+    set_cell_heading_and_body(
+        t1[23].findall("w:tc", NS)[0],
+        "17. Результати клінічно-лабораторних досліджень:",
+        "{{ЛАБОРАТОРНІ_ДОСЛІДЖЕННЯ}}",
     )
 
-    # R24: п. 18 Помилки клінічної діагностики (після двокрапки "Причини розбіжності діагнозів:" НІЧОГО не вписуємо!)
+    # R24: п. 18 Помилки клінічної діагностики
     ps18 = cell_ps(t1, 24)
-    set_paragraph_text(ps18[0], "18. Помилки клінічної діагностики (підкреслити, вписати)", sz="22")
+    set_paragraph_runs(ps18[0], [("18. Помилки клінічної діагностики (підкреслити, вписати):", True)], sz="22")
     set_paragraph_text(ps18[2], "за основним захворюванням\t{{РОЗБІЖНІСТЬ_ОСНОВНИЙ}}", sz="22")
     set_paragraph_text(ps18[3], "за ускладненнями\t\t\t{{РОЗБІЖНІСТЬ_УСКЛАДНЕННЯ}}", sz="22")
     set_paragraph_text(ps18[4], "за супутніми захворюваннями\t{{РОЗБІЖНІСТЬ_СУПУТНІЙ}}", sz="22")
@@ -277,12 +333,18 @@ def patch_document(xml_bytes: bytes) -> bytes:
     set_paragraph_text(ps18[7], "смертельного ускладнення\t\t{{ПІЗНЯ_УСКЛАДНЕННЯ}}", sz="22")
     set_paragraph_text(ps18[8], "Причини розбіжності діагнозів:", sz="22")
 
-    # R25: п. 19 Причина смерті + номер і дата свідоцтва про смерть (відображається, якщо заповнено)
-    set_paragraph_text(
+    # R25: п. 19 Причина смерті + номер і дата свідоцтва про смерть
+    set_paragraph_runs(
         cell_ps(t1, 25)[0],
-        "19. Причина смерті (із пункту 11 облікової форми № 106/о “Лікарське свідоцтво про смерть”"
-        "{% if СВІДОЦТВО_НОМЕР %} № {{СВІДОЦТВО_НОМЕР}}{% endif %}"
-        "{% if СВІДОЦТВО_ДАТА %} від {{СВІДОЦТВО_ДАТА}}{% endif %})",
+        [
+            ("19. Причина смерті ", True),
+            (
+                "(із пункту 11 облікової форми № 106/о “Лікарське свідоцтво про смерть”"
+                "{% if СВІДОЦТВО_НОМЕР %} № {{СВІДОЦТВО_НОМЕР}}{% endif %}"
+                "{% if СВІДОЦТВО_ДАТА %} від {{СВІДОЦТВО_ДАТА}}{% endif %}):",
+                False,
+            ),
+        ],
         sz="22",
     )
 
@@ -309,10 +371,10 @@ def patch_document(xml_bytes: bytes) -> bytes:
     set_paragraph_text(p_icd_bottom, "{{МКХ10}}", sz="22")
     center_paragraph_clean(p_icd_bottom)
 
-    # R39: п. 20-21 Епікриз
+    # R39: п. 20-21 Епікриз (жирний заголовок + текст з нового рядка)
     ps39 = cell_ps(t1, 39)
-    set_paragraph_text(ps39[0], "20-21. Клінічно-патолого-анатомічний епікриз:", sz="22")
-    set_paragraph_text(ps39[1], "{{КП_ЕПІКРИЗ}}", sz="22")
+    set_paragraph_runs(ps39[0], [("20-21. Клінічно-патолого-анатомічний епікриз:", True)], sz="22")
+    set_paragraph_runs(ps39[1], [("{{КП_ЕПІКРИЗ}}", False)], sz="22")
 
     # R40..R41 (один пробіл замість \t\t + відмінювання сторінці/сторінках)
     set_paragraph_text(
@@ -356,7 +418,7 @@ def patch_document(xml_bytes: bytes) -> bytes:
                     ensure_rpr_font(rPr_sep, "Times New Roman", sz="2")
 
     p22 = cell_ps(t2, 0)[0]
-    set_paragraph_text(p22, "22. Результати патолого-анатомічного дослідження", sz="24")
+    set_paragraph_runs(p22, [("22. Результати патолого-анатомічного дослідження:", True)], sz="24")
     center_paragraph_clean(p22)
 
     set_paragraph_text(cell_ps(t2, 2, 0)[0], "{{ЗРІСТ}}", sz="22")
@@ -383,17 +445,17 @@ def patch_document(xml_bytes: bytes) -> bytes:
         sz="22",
     )
 
-    set_paragraph_text(cell_ps(t2, 6)[0], "23. Текст протоколу", sz="24")
+    set_paragraph_runs(cell_ps(t2, 6)[0], [("23. Текст протоколу:", True)], sz="24")
     center_paragraph_clean(cell_ps(t2, 6)[0])
-    set_paragraph_text(cell_ps(t2, 6)[1], "{{ТЕКСТ_ПРОТОКОЛУ}}", sz="22")
+    set_paragraph_runs(cell_ps(t2, 6)[1], [("{{ТЕКСТ_ПРОТОКОЛУ}}", False)], sz="22")
 
-    set_paragraph_text(cell_ps(t2, 7)[0], "24. Місцевий стан", sz="24")
+    set_paragraph_runs(cell_ps(t2, 7)[0], [("24. Місцевий стан:", True)], sz="24")
     center_paragraph_clean(cell_ps(t2, 7)[0])
-    set_paragraph_text(cell_ps(t2, 7)[1], "{{STATUS_LOCALIS}}", sz="22")
+    set_paragraph_runs(cell_ps(t2, 7)[1], [("{{STATUS_LOCALIS}}", False)], sz="22")
 
-    set_paragraph_text(cell_ps(t2, 8)[0], "25. Результати гістологічного дослідження", sz="24")
+    set_paragraph_runs(cell_ps(t2, 8)[0], [("25. Результати гістологічного дослідження:", True)], sz="24")
     center_paragraph_clean(cell_ps(t2, 8)[0])
-    set_paragraph_text(cell_ps(t2, 8)[1], "{{ГІСТОЛОГІЯ}}", sz="22")
+    set_paragraph_runs(cell_ps(t2, 8)[1], [("{{ГІСТОЛОГІЯ}}", False)], sz="22")
 
     set_paragraph_text(
         cell_ps(t2, 9)[0],
@@ -412,7 +474,7 @@ def patch_document(xml_bytes: bytes) -> bytes:
 
 FIELDS_SPEC = {
     "name": "Форма № 013/о — Протокол патолого-анатомічного дослідження",
-    "version": "2.5.5",
+    "version": "2.6.0",
     "description": "Офіційна форма первинної облікової документації № 013/о (Наказ МОЗ України № 110 від 14.02.2012)",
     "tabs": [
         "Загальне",
