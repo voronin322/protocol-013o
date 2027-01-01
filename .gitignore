@@ -1,0 +1,20 @@
+# Середовище та збірка
+.venv/
+build/
+dist/
+dist_installer/
+__pycache__/
+*.pyc
+*.spec
+
+# Дані пацієнтів, чернетки, зразки та готові протоколи НІКОЛИ не потрапляють у репозиторій
+*.docx
+!templates/*/template.docx
+*.json
+!templates/*/fields.json
+!snippets/*.json
+!manifest.json
+drafts/
+output/
+results/
+test_output/

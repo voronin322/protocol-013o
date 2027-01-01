@@ -1,0 +1,27 @@
+{
+  "templates": [
+    {
+      "id": "form_013o",
+      "name": "Форма № 013/о — Протокол патолого-анатомічного дослідження",
+      "version": "2.0.0",
+      "files": [
+        {
+          "path": "templates/form_013o/template.docx",
+          "sha256": "901081454719cec02e7faad8b12a67ed63110b7e932857af564139554ac13352"
+        },
+        {
+          "path": "templates/form_013o/fields.json",
+          "sha256": "f2d1fbc208cafe548af8cc5053f81efe58a2473409554ea16b9a250557db3f14"
+        }
+      ]
+    }
+  ],
+  "snippets": [
+    {
+      "id": "shared_snippets",
+      "path": "snippets/shared_snippets.json",
+      "version": "2.0.0",
+      "sha256": "653aa9b202a4ddef6b03ebd8097d45c4623790587eb4f3bd4fd7996151d4fec8"
+    }
+  ]
+}
